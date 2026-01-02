@@ -1,0 +1,23 @@
+[Unit]
+Description=Pwnagotchi OTG Mode Detection and Configuration
+Before=network-pre.target
+After=local-fs.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/mkdir -p /var/log/pwnagotchi
+ExecStartPre=/bin/bash -c 'if [ -f /usr/local/bin/capture_boot_state.sh ]; then /usr/local/bin/capture_boot_state.sh; fi'
+ExecStartPre=/bin/bash -c 'echo "[$(date \"+%Y-%m-%d %H:%M:%S\")] [INFO] ========================================" >> /var/log/pwnagotchi/otg_detection.log'
+ExecStartPre=/bin/bash -c 'echo "[$(date \"+%Y-%m-%d %H:%M:%S\")] [INFO] Service starting - Boot OTG detection" >> /var/log/pwnagotchi/otg_detection.log'
+ExecStartPre=/bin/bash -c 'echo "[$(date \"+%Y-%m-%d %H:%M:%S\")] [INFO] Boot timestamp: $(date)" >> /var/log/pwnagotchi/otg_detection.log'
+ExecStart=/bin/bash -c '/usr/local/bin/detect_otg_mode.sh && MODE=$(cat /tmp/otg_mode 2>/dev/null || echo "gadget") && echo "[$(date \"+%Y-%m-%d %H:%M:%S\")] [INFO] Detected mode: $MODE, configuring..." >> /var/log/pwnagotchi/otg_detection.log && /usr/local/bin/configure_usb_mode.sh $MODE'
+ExecStartPost=/bin/bash -c 'echo "[$(date \"+%Y-%m-%d %H:%M:%S\")] [INFO] Service completed" >> /var/log/pwnagotchi/otg_detection.log'
+ExecStartPost=/bin/bash -c 'echo "[$(date \"+%Y-%m-%d %H:%M:%S\")] [INFO] Final mode: $(cat /tmp/otg_mode 2>/dev/null || echo "unknown")" >> /var/log/pwnagotchi/otg_detection.log'
+StandardOutput=append:/var/log/pwnagotchi/otg_detection.log
+StandardError=append:/var/log/pwnagotchi/otg_detection.log
+
+[Install]
+WantedBy=multi-user.target
+

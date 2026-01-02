@@ -24,6 +24,68 @@ The "old" Pwnagotchi used to have AI to help it learn from its environment, but 
 
 Multiple units within close physical proximity can "talk" to each other, advertising their presence to each other by broadcasting custom information elements using a parasite protocol I've built on top of the existing dot11 standard.
 
+## OTG Mode Detection
+
+This fork includes automatic OTG (On-The-Go) mode detection that allows the Pwnagotchi to switch between USB gadget mode (for PC connectivity) and USB host mode (for external WiFi dongles) based on the OTG adapter's ground pin state.
+
+### How It Works
+
+The system detects the USB operation mode by monitoring a GPIO pin connected to the OTG adapter's ground pin:
+- **HIGH (floating)**: When the OTG adapter is connected to a PC, the ground pin floats, resulting in gadget mode
+- **LOW (grounded)**: When a WiFi dongle is plugged into the OTG adapter, the ground pin is grounded, resulting in host mode
+
+### Configuration
+
+The OTG detection can be configured in `/etc/pwnagotchi/config.toml`:
+
+```toml
+[main.otg_detection]
+enabled = true
+gpio_pin = 5  # GPIO pin for detection (BCM numbering, default: GPIO 5)
+detection_delay = 2  # Seconds to wait after boot for stable detection
+log_level = "INFO"  # DEBUG, INFO, WARNING, ERROR
+
+[main.plugins.otg_mode_detector]
+enabled = true
+```
+
+### Logging and Troubleshooting
+
+All OTG-related operations are logged to `/var/log/pwnagotchi/`:
+- `otg_detection.log` - GPIO pin detection results
+- `otg_config.log` - USB mode configuration operations
+- `otg_mode_detector.log` - Runtime plugin activity
+
+To view logs:
+```bash
+tail -f /var/log/pwnagotchi/otg_*.log
+```
+
+To check current mode:
+```bash
+cat /tmp/otg_mode
+```
+
+To check systemd service status:
+```bash
+systemctl status pwnagotchi-otg-detection
+```
+
+### Installation
+
+See `INSTALL.md` for installation instructions. The installation process includes:
+- GPIO detection script
+- USB mode configuration script
+- Systemd service for boot-time detection
+- Python plugin for runtime monitoring and WiFi display
+
+Quick install:
+```bash
+./deploy.sh  # From local machine
+# Then on Pi:
+sudo bash scripts/install_otg_detection.sh
+```
+
 ## Documentation
 
 https://github.com/jayofelony/pwnagotchi/wiki 

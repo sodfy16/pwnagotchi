@@ -68,6 +68,16 @@ dns = "8.8.8.8 1.1.1.1" # optional, default (google): "8.8.8.8 1.1.1.1". Conside
 [main.plugins.fix_services]
 enabled = true
 
+[main.otg_detection]
+enabled = true
+gpio_pin = 5  # GPIO pin for OTG ground pin detection (BCM numbering)
+detection_delay = 2  # Seconds to wait after boot for stable detection
+log_level = "INFO"  # DEBUG, INFO, WARNING, ERROR
+log_file = "/var/log/pwnagotchi/otg_mode_detector.log"
+
+[main.plugins.otg_mode_detector]
+enabled = true
+
 [main.plugins.cache]
 enabled = true
 

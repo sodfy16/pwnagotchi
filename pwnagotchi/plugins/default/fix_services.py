@@ -40,14 +40,107 @@ class FixServices(plugins.Plugin):
         self.isReloadingMon = False
         self.connection = None
         self.LASTTRY = 0
+        self.otg_mode = None
         self.is_disabled = self._check_external_adapter()
+
+    def _get_otg_mode(self):
+        """Get current OTG mode from file or plugin"""
+        # Try to read from mode file first
+        mode_file = "/tmp/otg_mode"
+        if os.path.exists(mode_file):
+            try:
+                with open(mode_file, 'r') as f:
+                    mode = f.read().strip()
+                    if mode in ['gadget', 'host']:
+                        return mode
+            except Exception as e:
+                logging.debug(f"[Fix_Services] Failed to read OTG mode file: {e}")
+        
+        # Try to get from OTG mode detector plugin if available
+        try:
+            if hasattr(plugins, 'loaded') and 'otg_mode_detector' in plugins.loaded:
+                otg_plugin = plugins.loaded['otg_mode_detector']
+                if hasattr(otg_plugin, 'get_mode'):
+                    mode = otg_plugin.get_mode()
+                    if mode:
+                        return mode
+        except Exception as e:
+            logging.debug(f"[Fix_Services] Failed to get OTG mode from plugin: {e}")
+        
+        return None
 
     def _check_external_adapter(self): 
         """
         Check if an external WiFi adapter is being used instead of the onboard brcmfmac chip.
         Returns True if external adapter detected (plugin should be disabled), False otherwise.
+        Now integrates with OTG mode detection.
         """
         try:
+            # Check OTG mode first
+            self.otg_mode = self._get_otg_mode()
+            if self.otg_mode:
+                logging.info(f"[Fix_Services] OTG mode detected: {self.otg_mode}")
+            
+            # If in host mode, we expect a USB WiFi adapter
+            if self.otg_mode == "host":
+                logging.info("[Fix_Services] Host mode detected - looking for USB WiFi adapter")
+                
+                # Log all WiFi interfaces for debugging
+                cmd_output = subprocess.check_output("ls /sys/class/net/", shell=True, text=True)
+                interfaces = cmd_output.strip().split('\n')
+                
+                wifi_interfaces = [iface for iface in interfaces if iface.startswith(('wlan', 'wlx', 'wlp'))]
+                logging.info(f"[Fix_Services] Found WiFi interfaces: {wifi_interfaces}")
+                
+                # Look for WiFi interfaces that are USB devices
+                usb_wifi_found = False
+                for interface in interfaces:
+                    if interface.startswith(('wlan', 'wlx', 'wlp')):
+                        interface_path = f"/sys/class/net/{interface}"
+                        logging.debug(f"[Fix_Services] Checking interface: {interface}")
+                        
+                        # Check if it's a USB device
+                        if os.path.exists(f"{interface_path}/device/subsystem"):
+                            try:
+                                subsystem = os.readlink(f"{interface_path}/device/subsystem")
+                                logging.debug(f"[Fix_Services] {interface} subsystem: {subsystem}")
+                                
+                                if 'usb' in subsystem:
+                                    usb_wifi_found = True
+                                    driver_path = f"{interface_path}/device/driver"
+                                    if os.path.exists(driver_path):
+                                        driver_name = os.path.basename(os.readlink(driver_path))
+                                        logging.info(f"[Fix_Services] ✓ USB WiFi adapter found: {interface} (driver: {driver_name})")
+                                        
+                                        # Get USB device info if available
+                                        usb_id_vendor = f"{interface_path}/device/idVendor"
+                                        usb_id_product = f"{interface_path}/device/idProduct"
+                                        if os.path.exists(usb_id_vendor) and os.path.exists(usb_id_product):
+                                            try:
+                                                vendor = open(usb_id_vendor).read().strip()
+                                                product = open(usb_id_product).read().strip()
+                                                logging.info(f"[Fix_Services] USB Vendor:Product = {vendor}:{product}")
+                                            except Exception:
+                                                pass
+                                        
+                                        logging.info("[Fix_Services] Plugin will be disabled for USB WiFi adapter in host mode.")
+                                        return True
+                                else:
+                                    logging.debug(f"[Fix_Services] {interface} is not a USB device (subsystem: {subsystem})")
+                            except Exception as e:
+                                logging.debug(f"[Fix_Services] Error checking interface {interface}: {e}")
+                        else:
+                            logging.debug(f"[Fix_Services] {interface} has no device/subsystem path")
+                
+                # If we're in host mode but no USB WiFi adapter found, still disable
+                # as we shouldn't use onboard WiFi in host mode
+                if not usb_wifi_found:
+                    logging.warning("[Fix_Services] Host mode but no USB WiFi adapter found.")
+                    logging.warning("[Fix_Services] Available WiFi interfaces: {wifi_interfaces}")
+                    logging.info("[Fix_Services] Plugin will be disabled (expecting USB WiFi in host mode).")
+                return True
+            
+            # If in gadget mode or mode unknown, check for onboard WiFi
             # Check if wlan0 interface exists and get its driver
             cmd_output = subprocess.check_output("ls /sys/class/net/", shell=True, text=True)
             interfaces = cmd_output.strip().split('\n')

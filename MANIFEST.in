@@ -4,3 +4,6 @@ include LICENSE
 recursive-include pwnagotchi *.py
 recursive-include pwnagotchi *.yml
 recursive-include pwnagotchi *.*
+include scripts/detect_otg_mode.sh
+include scripts/configure_usb_mode.sh
+include scripts/pwnagotchi-otg-detection.service
